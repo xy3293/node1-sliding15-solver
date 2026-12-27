@@ -4,15 +4,31 @@ sys.setrecursionlimit(10000)
 M = 1 << 20  # slot size (5 tiles * 4 bits)
 A = [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14, 15]]
 B = [[1, 5, 6, 9, 10], [2, 3, 4, 7, 8], [11, 12, 13, 14, 15]]
-ORDER = [A[0], A[1], A[2], B[0], B[1]]  # order of tables inside tables.bin
+ORDER = [A[0], A[1], A[2], B[0], B[1]]  # order of tables inside tables.txt (after base85 + raw LZMA2 decode)
+
+
+_TC = []
 
 
 def load_tables():
+    if _TC:
+        return _TC[0]
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "tables.txt"), "rb") as f:
         raw = base64.b85decode(f.read())
-    return lzma.decompress(raw, format=lzma.FORMAT_RAW,
-                           filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 1 << 22}])
+    t = lzma.decompress(raw, format=lzma.FORMAT_RAW,
+                        filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 1 << 22}])
+    _TC.append(t)
+    return t
+
+
+GOAL = list(range(1, 16)) + [0]
+
+
+def all_solved(nums):
+    # True if every 16-value board is exactly the goal (answer 0, no tables needed)
+    n = len(nums) // 16 * 16
+    return all(nums[k:k + 16] == GOAL for k in range(0, n, 16))
 
 
 def solve_boards(nums, T):
@@ -137,21 +153,27 @@ def solve_boards(nums, T):
     return out
 
 
+def solve(nums, T):
+    if T is None and all_solved(nums):
+        return [0] * (len(nums) // 16)
+    return solve_boards(nums, T if T is not None else load_tables())
+
+
 def main():
-    T = load_tables()
+    T = None
     if os.path.isdir("/input"):
         for fn in sorted(os.listdir("/input")):
             if not fn.endswith(".in"):
                 continue
             with open(os.path.join("/input", fn)) as f:
                 nums = list(map(int, f.read().split()))
-            res = solve_boards(nums, T)
+            res = solve(nums, T)
             os.makedirs("/output", exist_ok=True)
             with open(os.path.join("/output", fn[:-3] + ".out"), "w") as f:
                 f.write("".join("%d\n" % r for r in res))
     else:
         nums = list(map(int, sys.stdin.read().split()))
-        res = solve_boards(nums, T)
+        res = solve(nums, T)
         sys.stdout.write("".join("%d\n" % r for r in res))
 
 
